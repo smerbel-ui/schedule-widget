@@ -21,12 +21,12 @@ Tick-off widget for Sam's weekly training and study. Untimed, minimal, works off
 
 ## Install on iPhone
 1. Host the folder. Easiest: GitHub repo → **Settings → Pages** → Deploy from branch → `main` / root.
-   Site will be at `https://<username>.github.io/schedule-widget/`.
+   Site will be at https://smerbel-ui.github.io/schedule-widget/.
 2. Open that URL in **Safari** → Share → **Add to Home Screen**. Open it from the home-screen icon from then on (ticks are stored per-app, so stick to the icon).
 
 ### Optional: home-screen widget
 1. Install **Scriptable** (free) from the App Store.
-2. New script → paste `scriptable/TrainingTicks.js` → set `APP_URL` to the URL above.
+2. New script → paste `scriptable/TrainingTicks.js` (`APP_URL` is already set).
 3. Long-press home screen → add a **Scriptable** widget (small or medium) → Edit widget → Script: TrainingTicks.
 
 iOS widgets can't tick items or read the app's storage, so the widget is a glance-and-tap launcher.

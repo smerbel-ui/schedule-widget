@@ -5,7 +5,7 @@
 // Setup: set APP_URL to where the web app is hosted (e.g. GitHub Pages), paste this into
 // a new Scriptable script, then add a Scriptable widget (small or medium) and pick this script.
 
-const APP_URL = "https://YOUR-USERNAME.github.io/schedule-widget/";
+const APP_URL = "https://smerbel-ui.github.io/schedule-widget/";
 const TZ_OFFSET_H = 10; // Australia/Brisbane, no daylight saving
 
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
