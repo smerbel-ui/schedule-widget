@@ -1,0 +1,40 @@
+{
+  "timezone": "Australia/Brisbane",
+  "planStart": "2026-11-09",
+  "races": [
+    { "name": "Mooloolaba Tri", "date": "2027-03-14", "goal": "< 2:45", "priority": "B" },
+    { "name": "Marathon", "date": "2027-07-04", "goal": "< 4:00", "priority": "B" },
+    { "name": "IRONMAN 70.3 Sunshine Coast", "date": "2027-09-12", "goal": "< 6:00", "priority": "A", "note": "Date assumed. Confirm on ironman.com." }
+  ],
+  "rules": [
+    "Lift after the run, never before it.",
+    "No heavy lower-body lifting the day before a key run or the long ride. Leg press 220-240 kg max, calves light.",
+    "Easy, medium and long runs: HR 150 or lower.",
+    "Friday run is dropped first: rest if under 6 h sleep two nights running, or a niggle hits 4/10.",
+    "Injury flags: L hamstring, glute, hip flexor, L pec, L foot arch and toes."
+  ],
+  "templates": {
+    "base": [
+      { "id": "swim-a", "days": ["mon"], "title": "Swim A: harder", "note": "Technique / CSS sets. After the 14:02 train.", "group": "training" },
+      { "id": "thr-run", "days": ["tue"], "title": "Threshold run, then upper lift", "note": "Lift after the run, never before.", "group": "training" },
+      { "id": "easy-swim-lower", "days": ["wed"], "title": "Easy swim + light lower lift", "note": "Light only. Leg press 220-240 kg max, calves light.", "group": "training" },
+      { "id": "swim-ride", "days": ["thu"], "title": "Easy swim, then sweet spot ride", "note": "Indoor gym trainer. In-law dinner 18:30.", "group": "training" },
+      { "id": "easy-run-upper", "days": ["fri"], "title": "Easy run 4-5 km, then upper lift", "note": "HR 150 or lower. First to drop: rest if <6 h sleep 2 nights or niggle 4/10.", "group": "training", "droppable": true },
+      { "id": "long-ride", "days": ["sat"], "title": "Long ride, Zone 2", "note": "", "group": "training" },
+      { "id": "long-run", "days": ["sun"], "title": "Long run, easy", "note": "HR 150 or lower. Spin class 17:00, keep it easy.", "group": "training" },
+      { "id": "german", "days": ["mon", "tue", "wed", "thu", "fri"], "title": "German", "note": "Morning train. Target 3 h/week.", "group": "study" },
+      { "id": "italian", "days": ["mon", "tue", "wed", "thu", "fri"], "title": "Italian", "note": "Morning train. Target 2 h/week.", "group": "study" }
+    ]
+  },
+  "phases": [
+    { "name": "Re-entry", "start": "2026-11-09", "end": "2026-11-22", "template": "base" },
+    { "name": "Base", "start": "2026-11-23", "end": "2027-01-10", "template": "base" },
+    { "name": "Mooloolaba build", "start": "2027-01-11", "end": "2027-03-07", "template": "base" },
+    { "name": "Race and reset", "start": "2027-03-08", "end": "2027-03-28", "template": "base" },
+    { "name": "Marathon build", "start": "2027-03-29", "end": "2027-06-13", "template": "base" },
+    { "name": "Marathon taper", "start": "2027-06-14", "end": "2027-07-04", "template": "base" },
+    { "name": "Recover", "start": "2027-07-05", "end": "2027-07-18", "template": "base" },
+    { "name": "70.3 build", "start": "2027-07-19", "end": "2027-08-29", "template": "base" },
+    { "name": "70.3 taper and race", "start": "2027-08-30", "end": "2027-09-12", "template": "base" }
+  ]
+}
