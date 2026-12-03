@@ -9,7 +9,7 @@
   let cfg = null;
   let selected = null; // YYYY-MM-DD shown in the list
 
-  // ---------- dates (all as YYYY-MM-DD strings, computed in the plan timezone) ----------
+  // ---------- dates (YYYY-MM-DD strings in the plan timezone) ----------
   const todayStr = () =>
     new Intl.DateTimeFormat("en-CA", { timeZone: cfg.timezone || "Australia/Brisbane" }).format(new Date());
   const toDate = (s) => new Date(s + "T00:00:00Z");
@@ -18,67 +18,87 @@
   const dayIdx = (s) => (toDate(s).getUTCDay() + 6) % 7; // Mon = 0
   const mondayOf = (s) => addDays(s, -dayIdx(s));
   const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / 86400000);
+  const shortDate = (s) => DAY_NAMES[dayIdx(s)] + " " + toDate(s).getUTCDate() + " " +
+    toDate(s).toLocaleString("en-AU", { month: "short", timeZone: "UTC" });
 
   // ---------- storage ----------
+  // ticks = { "YYYY-MM-DD": {id: "done"}, "w:<monday>": {id: count}, "once": {id: "YYYY-MM-DD done"} }
   function load() {
     try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
   }
-  function save(data) {
-    // keep roughly a year of history for the streak
+  function save() {
     const cutoff = addDays(todayStr(), -400);
-    for (const k of Object.keys(data)) if (k < cutoff || !Object.keys(data[k]).length) delete data[k];
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch { /* private mode: ticks last this session */ }
+    for (const k of Object.keys(ticks)) {
+      const date = k.startsWith("w:") ? k.slice(2) : k;
+      if ((/^\d{4}-/.test(date) && date < cutoff) || !Object.keys(ticks[k]).length) delete ticks[k];
+    }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(ticks)); } catch { /* private mode */ }
   }
   let ticks = {};
+  const bucket = (k) => ticks[k] || (ticks[k] = {});
 
-  // ---------- plan lookups ----------
+  // ---------- plan ----------
   function phaseFor(date) {
     const ps = cfg.phases || [];
     return ps.find((p) => date >= p.start && date <= p.end)
       || (ps.length && date < ps[0].start ? ps[0] : ps[ps.length - 1]);
   }
-  function tasksFor(date) {
+  const kindOf = (t) => (t.due ? "once" : t.weekly ? "weekly" : "day");
+
+  // Everything visible on a date: day tasks for that weekday, weekly items, open milestones.
+  function itemsFor(date) {
     const p = phaseFor(date);
     const list = (p && (p.tasks || cfg.templates[p.template])) || [];
     const key = DAY_KEYS[dayIdx(date)];
-    return list.filter((t) => t.days.includes(key));
+    return list.filter((t) => {
+      if (t.from && date < t.from) return false;
+      if (t.until && date > t.until) return false;
+      const k = kindOf(t);
+      if (k === "day") return t.days.includes(key);
+      if (k === "once") { const done = (ticks.once || {})[t.id]; return !done || done >= date; }
+      return true;
+    });
   }
-  const stateOf = (date, id) => (ticks[date] || {})[id] || null;
-  const isClosed = (date, id) => stateOf(date, id) !== null; // done or rest
 
-  function setState(date, id, value) {
-    const day = ticks[date] || (ticks[date] = {});
-    if (value) day[id] = value; else delete day[id];
-    save(ticks);
+  const weekCount = (date, t) => (ticks["w:" + mondayOf(date)] || {})[t.id] || 0;
+  function isDone(date, t) {
+    const k = kindOf(t);
+    if (k === "weekly") return weekCount(date, t) >= t.weekly;
+    if (k === "once") { const d = (ticks.once || {})[t.id]; return !!d && d <= date; }
+    return !!(ticks[date] || {})[t.id];
+  }
+
+  function toggle(date, t, box) {
+    const k = kindOf(t);
+    if (k === "weekly") {
+      const b = bucket("w:" + mondayOf(date));
+      const c = b[t.id] || 0;
+      // tap an empty box to add one; tap a filled box to take one off
+      b[t.id] = box < c ? c - 1 : Math.min(c + 1, t.weekly);
+    } else if (k === "once") {
+      const b = bucket("once");
+      if (b[t.id]) delete b[t.id]; else b[t.id] = date;
+    } else {
+      const b = bucket(date);
+      if (b[t.id]) delete b[t.id]; else b[t.id] = "done";
+    }
+    save();
     render();
+    if (navigator.vibrate) navigator.vibrate(8);
   }
 
   // ---------- stats ----------
-  function weekCounts(monday) {
-    const out = {};
-    for (let i = 0; i < 7; i++) {
-      const d = addDays(monday, i);
-      for (const t of tasksFor(d)) {
-        const g = out[t.group || "tasks"] || (out[t.group || "tasks"] = { done: 0, total: 0 });
-        g.total++;
-        if (isClosed(d, t.id)) g.done++;
-      }
-    }
-    return out;
+  function dayTotals(date) {
+    const items = itemsFor(date);
+    return { done: items.filter((t) => isDone(date, t)).length, total: items.length };
   }
-
-  // Streak = consecutive days where every training task is ticked or marked rest.
-  // Days with no training count as kept. Today only adds once it's complete; it never breaks the streak.
+  // Streak = consecutive days where every "streak" task scheduled that day is ticked.
+  // An unfinished today never breaks it.
   function streak() {
     const today = todayStr();
-    const start = cfg.planStart || "2000-01-01";
-    const kept = (d) => tasksFor(d).filter((t) => (t.group || "training") === "training").every((t) => isClosed(d, t.id));
+    const kept = (d) => itemsFor(d).filter((t) => t.streak).every((t) => isDone(d, t));
     let n = kept(today) ? 1 : 0;
-    for (let d = addDays(today, -1); d >= start; d = addDays(d, -1)) {
-      if (!kept(d)) break;
-      n++;
-      if (n > 1000) break;
-    }
+    for (let d = addDays(today, -1), i = 0; i < 1000 && kept(d) && d >= (phaseFor(d) || {}).start; d = addDays(d, -1), i++) n++;
     return n;
   }
 
@@ -91,83 +111,77 @@
     if (!selected || mondayOf(selected) !== mondayOf(today)) selected = today;
     const monday = mondayOf(today);
     const p = phaseFor(today);
-    const wk = cfg.planStart ? Math.floor(daysBetween(cfg.planStart, monday) / 7) + 1 : null;
+    const wk = p ? Math.floor(daysBetween(mondayOf(p.start), monday) / 7) + 1 : null;
+    $("phase").textContent = p ? `${p.name} · Week ${wk}` : "";
+    $("title").textContent = selected === today ? "Today" : shortDate(selected);
 
-    $("phase").textContent = [wk && wk > 0 ? "W" + wk : null, p && p.name].filter(Boolean).join(" · ");
-    const sel = toDate(selected);
-    $("title").textContent = selected === today ? "Today"
-      : DAY_NAMES[dayIdx(selected)] + " " + sel.getUTCDate() + " " + sel.toLocaleString("en-AU", { month: "short", timeZone: "UTC" });
-
-    // stats
-    const c = weekCounts(monday);
-    const fmt = (g) => (g ? g.done + "/" + g.total : "–");
-    $("sTrain").textContent = fmt(c.training);
-    $("sStudy").textContent = fmt(c.study);
+    const tot = dayTotals(selected);
+    $("sDay").textContent = tot.done + "/" + tot.total;
+    $("sDayLabel").textContent = selected === today ? "Done today" : "Done " + DAY_NAMES[dayIdx(selected)];
     $("sStreak").textContent = String(streak());
 
     // week strip
     let wh = "";
     for (let i = 0; i < 7; i++) {
       const d = addDays(monday, i);
-      const ts = tasksFor(d);
-      const done = ts.filter((t) => isClosed(d, t.id)).length;
-      const pct = ts.length ? Math.round((done / ts.length) * 100) : 0;
-      const cls = ["day", d === today && "today", d === selected && "sel", ts.length && done === ts.length && "full"].filter(Boolean).join(" ");
-      wh += `<button class="${cls}" data-date="${d}" aria-label="${DAY_NAMES[i]} ${done} of ${ts.length} done">
+      const t = dayTotals(d);
+      const pct = t.total ? Math.round((t.done / t.total) * 100) : 0;
+      const cls = ["day", d === today && "today", d === selected && "sel", t.total && t.done === t.total && "full"].filter(Boolean).join(" ");
+      wh += `<button class="${cls}" data-date="${d}" aria-label="${DAY_NAMES[i]} ${t.done} of ${t.total} done">
         <div class="dn">${DAY_NAMES[i]}</div><div class="dd">${toDate(d).getUTCDate()}</div>
         <div class="bar"><i style="width:${pct}%"></i></div></button>`;
     }
     $("week").innerHTML = wh;
 
-    // task list for selected day
-    const ts = tasksFor(selected);
-    let lh = "";
-    let lastGroup = null;
-    for (const t of ts) {
+    // list
+    let lh = "", lastGroup = null;
+    for (const t of itemsFor(selected)) {
       const g = t.group || "tasks";
       if (g !== lastGroup) { lh += `<div class="group">${esc(g)}</div>`; lastGroup = g; }
-      const st = stateOf(selected, t.id);
-      lh += `<div class="task ${st || ""}" role="button" tabindex="0" data-id="${esc(t.id)}" aria-pressed="${st === "done"}">
-        <span class="box">${CHECK}</span>
-        <span class="txt"><div class="ttl">${esc(t.title)}</div>${t.note ? `<div class="note">${esc(t.note)}</div>` : ""}</span>
-        ${t.droppable && st !== "done" ? `<button class="restbtn" data-rest="${esc(t.id)}">${st === "rest" ? "Undo" : "Rest"}</button>` : ""}
-      </div>`;
+      const k = kindOf(t);
+      const done = isDone(selected, t);
+      let note = t.note || "";
+      if (k === "once") {
+        const left = daysBetween(selected, t.due);
+        const due = left < 0 ? `<span class="overdue">Overdue (${shortDate(t.due)})</span>` : left === 0 ? `<span class="overdue">Due today</span>` : `Due ${shortDate(t.due)}`;
+        note = done ? note : [due, esc(note)].filter(Boolean).join(" · ");
+      } else note = esc(note);
+
+      if (k === "weekly" && t.weekly > 1) {
+        const c = weekCount(selected, t);
+        let boxes = "";
+        for (let i = 0; i < t.weekly; i++)
+          boxes += `<button class="box mini ${i < c ? "on" : ""}" data-id="${esc(t.id)}" data-box="${i}" aria-label="${esc(t.title)} ${i + 1}">${CHECK}</button>`;
+        lh += `<div class="task multi ${done ? "done" : ""}">
+          <span class="txt"><div class="ttl">${esc(t.title)} <span class="cnt">${c}/${t.weekly} this week</span></div>${note ? `<div class="note">${note}</div>` : ""}</span>
+          <span class="boxes">${boxes}</span></div>`;
+      } else {
+        lh += `<div class="task ${done ? "done" : ""}" role="button" tabindex="0" data-id="${esc(t.id)}" data-box="0" aria-pressed="${done}">
+          <span class="box">${CHECK}</span>
+          <span class="txt"><div class="ttl">${esc(t.title)}</div>${note ? `<div class="note">${note}</div>` : ""}</span></div>`;
+      }
     }
     $("list").innerHTML = lh || '<div class="empty">Nothing scheduled.</div>';
 
-    // next race
     const next = (cfg.races || []).filter((r) => r.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
     if (next) {
-      const dleft = daysBetween(today, next.date);
-      $("race").innerHTML = `<b>${esc(next.name)}</b> in ${dleft === 0 ? "— today" : Math.floor(dleft / 7) + "w " + (dleft % 7) + "d"} · goal ${esc(next.goal || "")}${next.note ? " · " + esc(next.note) : ""}`;
+      const d = daysBetween(today, next.date);
+      $("race").innerHTML = `<b>${esc(next.name)}</b> in ${d === 0 ? "— today" : Math.floor(d / 7) + "w " + (d % 7) + "d"}${next.goal ? " · goal " + esc(next.goal) : ""}${next.note ? " · " + esc(next.note) : ""}`;
     } else $("race").textContent = "";
-
     $("rules").innerHTML = (cfg.rules || []).map((r) => `<li>${esc(r)}</li>`).join("");
   }
 
   // ---------- events ----------
+  const findTask = (id) => itemsFor(selected).find((t) => t.id === id);
   document.addEventListener("click", (e) => {
-    const rest = e.target.closest("[data-rest]");
-    if (rest) {
-      e.stopPropagation();
-      const id = rest.dataset.rest;
-      setState(selected, id, stateOf(selected, id) === "rest" ? null : "rest");
-      return;
-    }
-    const task = e.target.closest(".task");
-    if (task) {
-      const id = task.dataset.id;
-      setState(selected, id, stateOf(selected, id) ? null : "done");
-      if (navigator.vibrate) navigator.vibrate(8);
-      return;
-    }
+    const el = e.target.closest("[data-id]");
+    if (el) { const t = findTask(el.dataset.id); if (t) toggle(selected, t, +el.dataset.box || 0); return; }
     const day = e.target.closest(".day");
     if (day) { selected = day.dataset.date; render(); }
   });
   document.addEventListener("keydown", (e) => {
-    if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("task")) { e.preventDefault(); e.target.click(); }
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches(".task[data-id]")) { e.preventDefault(); e.target.click(); }
   });
-  // roll over to the new day / week when reopened
   document.addEventListener("visibilitychange", () => { if (!document.hidden && cfg) { selected = null; ticks = load(); render(); } });
 
   // ---------- boot ----------

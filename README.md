@@ -7,16 +7,16 @@ Tick-off widget for Sam's weekly training and study. Untimed, minimal, works off
 | `index.html` + `app.js` | The app. Today's tasks as tick boxes, week strip, weekly counts, streak, next race, rules. |
 | `tasks.json` | All plan data: phases, task templates, races, rules. Edit this, not the code. |
 | `sw.js`, `manifest.webmanifest`, icons | Offline + "Add to Home Screen" support. |
-| `scriptable/TrainingTicks.js` | Optional iOS home-screen widget (Scriptable app). Shows today's sessions; tap opens the app. |
+| `scriptable/TrainingTicks.js` | Optional iOS home-screen widget (Scriptable app). Shows today's fixed sessions; tap opens the app. |
 
 ## How it behaves
 - **Today** is worked out in Australia/Brisbane time. No clock times anywhere.
-- **Tap a task** to tick it. Tap again to untick.
-- **Tap a day** in the week strip to tick or check another day (e.g. catch up a missed tick).
-- **Rest** button on droppable tasks (Friday run) marks it as a deliberate rest day. Counts as kept.
-- **Weekly reset**: counts and the week strip cover Mon-Sun only; a new Monday starts at 0. History is kept for the streak.
-- **Training x/7 · Study x/10**: ticks this week out of scheduled items.
-- **Day streak**: consecutive days where the training session was ticked or rested. Study does not break it. An unfinished today never breaks it.
+- **Everything shows every day**: habits, today's fixed sessions, weekly items (Swim ☐☐, Run ☐☐, family call, reading) and open milestones.
+- **Tap a task** to tick it. Tap again to untick. Weekly items have one box per session; tap any day.
+- **Tap a day** in the week strip to tick or check another day.
+- **Done today x/y**: one total for the day shown.
+- **Day streak**: consecutive days where every task marked `"streak": true` that day is ticked (now: phone limit + that day's lift / long ride / long run). An unfinished today never breaks it.
+- **Weekly reset**: weekly boxes and the week strip start fresh each Monday. Milestones stay until ticked, showing the due date (red when overdue).
 - Ticks are stored on the phone (`localStorage`). Nothing is sent anywhere. No reminders or alarms.
 
 ## Install on iPhone
@@ -36,13 +36,17 @@ In `tasks.json`:
 - **Add a template** under `templates`, e.g. `"marathonBuild": [ ... ]`.
 - **Point a phase at it**: `{ "name": "Marathon build", ..., "template": "marathonBuild" }`.
   A phase can also hold its own `"tasks": [ ... ]` instead of a template.
-- Task fields: `id` (unique, keep stable so ticks stick), `days` (`mon`…`sun`), `title`, `note`,
-  `group` (`training` or `study`; other names show as their own section), `droppable` (adds Rest button).
-- Phases are dated `start`/`end` (inclusive, Mon-Sun). The right one is picked automatically.
+- Task kinds (pick one):
+  - **Day task**: `"days": ["mon", ...]` — shows on those weekdays.
+  - **Weekly**: `"weekly": 2` — shows every day with 2 boxes to tick across the week.
+  - **Milestone**: `"due": "2026-12-18"` — shows every day until ticked.
+- Other fields: `id` (unique, keep stable so ticks stick), `title`, `note`, `group` (section heading, in file order),
+  `streak: true` (counts toward the streak), `from` / `until` dates (e.g. Italian class `"from": "2027-02-08"`).
+- Phases are dated `start`/`end`. The right one is picked automatically; after the last phase ends it keeps using the last one.
 
-Example: add 100 pages of reading on Sunday:
+Example: add a weekly cookbook recipe:
 ```json
-{ "id": "reading", "days": ["sun"], "title": "Reading: 100 pages this week", "group": "study" }
+{ "id": "recipe", "weekly": 1, "title": "New cookbook recipe", "group": "this week" }
 ```
 
 ## Open items

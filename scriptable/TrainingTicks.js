@@ -1,5 +1,5 @@
 // Training Ticks home-screen widget for the Scriptable app (iOS).
-// Shows today's sessions, the phase/week and the next race. Tap it to open the tick-off app.
+// Shows today's fixed sessions, the phase/week and the next race. Tap it to open the tick-off app.
 // Ticks live in the web app, so this widget lists today's sessions without tick state.
 //
 // Setup: set APP_URL to where the web app is hosted (e.g. GitHub Pages), paste this into
@@ -49,16 +49,22 @@ async function build() {
   const today = brisbaneToday();
   const phase = cfg.phases.find((p) => today >= p.start && today <= p.end) || cfg.phases[cfg.phases.length - 1];
   const list = phase.tasks || cfg.templates[phase.template] || [];
-  const tasks = list.filter((t) => t.days.includes(DAY_KEYS[dayIdx(today)]));
+  const live = (t) => (!t.from || today >= t.from) && (!t.until || today <= t.until);
+  // fixed sessions for today, training first (habits and weekly items live in the app)
+  const tasks = list.filter((t) => t.days && live(t) && t.days.includes(DAY_KEYS[dayIdx(today)]) && t.group !== "habits")
+    .sort((a, b) => (a.group === "training" ? 0 : 1) - (b.group === "training" ? 0 : 1));
+  const extra = list.filter((t) => live(t) && (t.weekly || t.due || t.group === "habits")).length;
   const monday = new Date(toDate(today).getTime() - dayIdx(today) * 86400000).toISOString().slice(0, 10);
-  const wk = Math.floor(daysBetween(cfg.planStart, monday) / 7) + 1;
+  const phaseMonday = new Date(toDate(phase.start).getTime() - dayIdx(phase.start) * 86400000).toISOString().slice(0, 10);
+  const wk = Math.floor(daysBetween(phaseMonday, monday) / 7) + 1;
 
-  const head = w.addText(`W${wk} · ${phase.name}`.toUpperCase());
+  const head = w.addText(`${phase.name} · Week ${wk}`.toUpperCase());
   head.font = Font.semiboldSystemFont(10); head.textColor = muted;
   w.addSpacer(4);
 
   const large = config.widgetFamily !== "small";
-  for (const t of tasks) {
+  const maxRows = large ? 5 : 4;
+  for (const t of tasks.slice(0, maxRows)) {
     const row = w.addStack(); row.centerAlignContent();
     const dot = row.addText("○ "); dot.textColor = t.group === "study" ? muted : accent; dot.font = Font.systemFont(13);
     const title = row.addText(t.title); title.textColor = text; title.lineLimit = 1;
@@ -66,7 +72,8 @@ async function build() {
     title.minimumScaleFactor = 0.8;
     w.addSpacer(2);
   }
-  if (!tasks.length) { const t = w.addText("Rest day"); t.textColor = text; t.font = Font.semiboldSystemFont(13); }
+  const more = tasks.length - maxRows + extra;
+  if (more > 0) { const m = w.addText(`+ ${more} more in the app`); m.textColor = muted; m.font = Font.systemFont(11); }
 
   w.addSpacer();
   const next = (cfg.races || []).filter((r) => r.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1))[0];

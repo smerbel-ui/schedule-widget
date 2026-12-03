@@ -1,40 +1,47 @@
 {
   "timezone": "Australia/Brisbane",
-  "planStart": "2026-11-09",
   "races": [
-    { "name": "Mooloolaba Tri", "date": "2027-03-14", "goal": "< 2:45", "priority": "B" },
-    { "name": "Marathon", "date": "2027-07-04", "goal": "< 4:00", "priority": "B" },
-    { "name": "IRONMAN 70.3 Sunshine Coast", "date": "2027-09-12", "goal": "< 6:00", "priority": "A", "note": "Date assumed. Confirm on ironman.com." }
+    { "name": "Mooloolaba Tri", "date": "2027-03-14", "goal": "< 2:45" },
+    { "name": "Marathon", "date": "2027-07-04", "goal": "< 4:00" },
+    { "name": "IRONMAN 70.3 Sunshine Coast", "date": "2027-09-12", "goal": "< 6:00", "note": "Date assumed. Confirm on ironman.com." }
   ],
   "rules": [
-    "Lift after the run, never before it.",
-    "No heavy lower-body lifting the day before a key run or the long ride. Leg press 220-240 kg max, calves light.",
-    "Easy, medium and long runs: HR 150 or lower.",
+    "Streak = days where phone limit is kept and that day's fixed training (lift, long ride, long run) is ticked.",
+    "Cardio first, lift second. Never lift before a run.",
+    "No heavy lower-body lifting the day before the long ride or long run. Leg press 220-240 kg max, calves light.",
+    "Easy and long runs: HR 150 or lower.",
     "Friday run is dropped first: rest if under 6 h sleep two nights running, or a niggle hits 4/10.",
     "Injury flags: L hamstring, glute, hip flexor, L pec, L foot arch and toes."
   ],
   "templates": {
-    "base": [
-      { "id": "swim-a", "days": ["mon"], "title": "Swim A: harder", "note": "Technique / CSS sets. After the 14:02 train.", "group": "training" },
-      { "id": "thr-run", "days": ["tue"], "title": "Threshold run, then upper lift", "note": "Lift after the run, never before.", "group": "training" },
-      { "id": "easy-swim-lower", "days": ["wed"], "title": "Easy swim + light lower lift", "note": "Light only. Leg press 220-240 kg max, calves light.", "group": "training" },
-      { "id": "swim-ride", "days": ["thu"], "title": "Easy swim, then sweet spot ride", "note": "Indoor gym trainer. In-law dinner 18:30.", "group": "training" },
-      { "id": "easy-run-upper", "days": ["fri"], "title": "Easy run 4-5 km, then upper lift", "note": "HR 150 or lower. First to drop: rest if <6 h sleep 2 nights or niggle 4/10.", "group": "training", "droppable": true },
-      { "id": "long-ride", "days": ["sat"], "title": "Long ride, Zone 2", "note": "", "group": "training" },
-      { "id": "long-run", "days": ["sun"], "title": "Long run, easy", "note": "HR 150 or lower. Spin class 17:00, keep it easy.", "group": "training" },
-      { "id": "german", "days": ["mon", "tue", "wed", "thu", "fri"], "title": "German", "note": "Morning train. Target 3 h/week.", "group": "study" },
-      { "id": "italian", "days": ["mon", "tue", "wed", "thu", "fri"], "title": "Italian", "note": "Morning train. Target 2 h/week.", "group": "study" }
+    "season1": [
+      { "id": "phone", "group": "habits", "days": ["mon","tue","wed","thu","fri","sat","sun"], "title": "Phone limit kept", "note": "YouTube + Google 30 min max today.", "streak": true },
+      { "id": "caffeine", "group": "habits", "days": ["mon","tue","wed","thu","fri","sat","sun"], "title": "Caffeine rules", "note": "Max 2 coffees. No energy drinks. Pre-workout only on gym days." },
+      { "id": "meditation", "group": "habits", "days": ["mon","tue","wed","thu","fri"], "title": "Meditation" },
+      { "id": "gratitude", "group": "habits", "days": ["mon","tue","wed","thu","fri"], "title": "Gratitude journal" },
+
+      { "id": "copilot", "group": "work", "days": ["mon","tue","wed","thu"], "title": "Copilot block 6:00-6:45", "note": "Office weeks only. Leave unticked otherwise." },
+
+      { "id": "german", "group": "study", "days": ["mon","tue","wed","thu","fri"], "title": "German", "note": "Morning train. Target 3 h/week." },
+      { "id": "italian", "group": "study", "days": ["mon","tue","wed","thu","fri"], "title": "Italian", "note": "Morning train. Target 2 h/week." },
+      { "id": "italian-class", "group": "study", "days": ["mon"], "from": "2027-02-08", "title": "Italian class 6-8pm", "note": "Lutwyche. Missing for deployments is fine." },
+
+      { "id": "lift", "group": "training", "days": ["tue","wed","fri"], "title": "Lift", "note": "After cardio, never before a run.", "streak": true },
+      { "id": "long-ride", "group": "training", "days": ["sat"], "title": "Long ride, Zone 2", "note": "5:30am, Samford.", "streak": true },
+      { "id": "long-run", "group": "training", "days": ["sun"], "title": "Long run, easy", "note": "HR 150 or lower. Building to 16 km.", "streak": true },
+      { "id": "spin", "group": "training", "days": ["sun"], "title": "Spin class 17:00", "note": "Keep it easy." },
+      { "id": "swim", "group": "training", "weekly": 2, "title": "Swim", "note": "Any day. After the 14:02 train." },
+      { "id": "run", "group": "training", "weekly": 2, "title": "Run", "note": "Any day. HR 150 or lower unless it's the threshold run." },
+
+      { "id": "family", "group": "this week", "weekly": 1, "title": "Family call or message" },
+      { "id": "reading", "group": "this week", "weekly": 1, "title": "Read 100 pages" },
+
+      { "id": "ms-autofill", "group": "milestones", "due": "2026-12-08", "title": "Demo Copilot auto-fill template" },
+      { "id": "ms-italian", "group": "milestones", "due": "2026-12-18", "title": "Enrol in Italian (Lutwyche)", "note": "With Millie and her sister." },
+      { "id": "ms-tree", "group": "milestones", "due": "2026-12-24", "title": "Tree removed" }
     ]
   },
   "phases": [
-    { "name": "Re-entry", "start": "2026-11-09", "end": "2026-11-22", "template": "base" },
-    { "name": "Base", "start": "2026-11-23", "end": "2027-01-10", "template": "base" },
-    { "name": "Mooloolaba build", "start": "2027-01-11", "end": "2027-03-07", "template": "base" },
-    { "name": "Race and reset", "start": "2027-03-08", "end": "2027-03-28", "template": "base" },
-    { "name": "Marathon build", "start": "2027-03-29", "end": "2027-06-13", "template": "base" },
-    { "name": "Marathon taper", "start": "2027-06-14", "end": "2027-07-04", "template": "base" },
-    { "name": "Recover", "start": "2027-07-05", "end": "2027-07-18", "template": "base" },
-    { "name": "70.3 build", "start": "2027-07-19", "end": "2027-08-29", "template": "base" },
-    { "name": "70.3 taper and race", "start": "2027-08-30", "end": "2027-09-12", "template": "base" }
+    { "name": "Season 1", "start": "2026-11-23", "end": "2027-02-28", "template": "season1" }
   ]
 }

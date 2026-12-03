@@ -69,16 +69,17 @@
   .box svg { width: 16px; height: 16px; opacity: 0; }
   .task.done .box { background: var(--accent); border-color: var(--accent); }
   .task.done .box svg { opacity: 1; }
-  .task.rest .box { background: var(--rest-soft); border-color: var(--rest); }
-  .task.rest .box::after { content: "R"; font-size: 13px; font-weight: 700; color: var(--rest); }
   .txt { flex: 1; min-width: 0; }
   .ttl { font-weight: 600; }
-  .task.done .ttl, .task.rest .ttl { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .task.done .ttl { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
   .note { font-size: 13px; color: var(--muted); margin-top: 2px; }
-  .restbtn {
-    flex: none; font: inherit; font-size: 12px; font-weight: 600; line-height: 1; color: var(--rest); background: var(--rest-soft);
-    border: 0; border-radius: 999px; padding: 7px 10px; cursor: pointer;
-  }
+  .task.multi { cursor: default; }
+  .cnt { font-weight: 400; font-size: 13px; color: var(--muted); margin-left: 4px; }
+  .boxes { display: flex; gap: 8px; flex: none; }
+  .box.mini { padding: 0; background: none; cursor: pointer; }
+  .box.mini.on { background: var(--accent); border-color: var(--accent); }
+  .box.mini.on svg { opacity: 1; }
+  .overdue { color: #d9534f; font-weight: 600; }
   .empty { padding: 18px 14px; color: var(--muted); }
 
   .race { margin: 14px 2px 0; font-size: 14px; color: var(--muted); }
@@ -102,8 +103,7 @@
 </header>
 
 <div class="stats">
-  <div class="stat"><b id="sTrain">–</b><span>Training</span></div>
-  <div class="stat"><b id="sStudy">–</b><span>Study</span></div>
+  <div class="stat"><b id="sDay">–</b><span id="sDayLabel">Done today</span></div>
   <div class="stat"><b id="sStreak">–</b><span>Day streak</span></div>
 </div>
 
