@@ -4,7 +4,7 @@ Tick-off widget for Sam's weekly training and study. Untimed, minimal, works off
 
 | Piece | What it does |
 |---|---|
-| `index.html` + `app.js` | The app. Today's tasks as tick boxes, week strip, weekly counts, streak, next race, rules. |
+| `index.html` + `app.js` | The app. Today's tasks as tick boxes, week strip, weekly counts, streak, weight check-in, next race, rules. |
 | `tasks.json` | All plan data: phases, task templates, races, rules. Edit this, not the code. |
 | `sw.js`, `manifest.webmanifest`, icons | Offline + "Add to Home Screen" support. |
 | `scriptable/TrainingTicks.js` | Optional iOS home-screen widget (Scriptable app). Shows today's fixed sessions; tap opens the app. |
@@ -17,7 +17,8 @@ Tick-off widget for Sam's weekly training and study. Untimed, minimal, works off
 - **Done today x/y**: one total for the day shown.
 - **Day streak**: consecutive days where every task marked `"streak": true` that day is ticked (now: phone limit + that day's lift / long ride / long run). An unfinished today never breaks it.
 - **Weekly reset**: weekly boxes and the week strip start fresh each Monday. Milestones stay until ticked, showing the due date (red when overdue).
-- Ticks are stored on the phone (`localStorage`). Nothing is sent anywhere. No reminders or alarms.
+- **Weight check-in**: once a week, enter weight (kg) and optionally waist (cm) under the task list. It shows *Due Mon* until logged that week (red once the day arrives), then this week's numbers vs last week and a trend chart of the last 12 weeks (tap Weight / Waist to switch). Tap **Edit** to fix this week's entry. Set the day and number of weeks with `"checkin": { "day": "mon", "weeks": 12 }` in `tasks.json`.
+- Ticks and check-ins are stored on the phone (`localStorage`). Nothing is sent anywhere. No reminders or alarms.
 
 ## Install on iPhone
 1. Host the folder. Easiest: GitHub repo → **Settings → Pages** → Deploy from branch → `main` / root.

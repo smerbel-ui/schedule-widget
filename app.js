@@ -169,7 +169,125 @@
       $("race").innerHTML = `<b>${esc(next.name)}</b> in ${d === 0 ? "— today" : Math.floor(d / 7) + "w " + (d % 7) + "d"}${next.goal ? " · goal " + esc(next.goal) : ""}${next.note ? " · " + esc(next.note) : ""}`;
     } else $("race").textContent = "";
     $("rules").innerHTML = (cfg.rules || []).map((r) => `<li>${esc(r)}</li>`).join("");
+    renderCheckin(today);
   }
+
+
+  // ---------- weight check-in ----------
+  // weights = { "<monday>": { kg: 82.4, waist: 88, date: "YYYY-MM-DD" } }  (one entry per week)
+  const W_KEY = "weights.v1";
+  let weights = {};
+  let ciEdit = false;
+  let ciMetric = "kg";
+  function loadWeights() {
+    try { return JSON.parse(localStorage.getItem(W_KEY)) || {}; } catch { return {}; }
+  }
+  function saveWeights() {
+    try { localStorage.setItem(W_KEY, JSON.stringify(weights)); } catch { /* private mode */ }
+  }
+  const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : null; };
+  const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1);
+  const delta = (a, b, unit) => {
+    if (a == null || b == null) return "";
+    const d = Math.round((a - b) * 10) / 10;
+    if (!d) return `<small>±0</small>`;
+    return `<small class="${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}${unit}</small>`;
+  };
+
+  function chartSvg(rows, key, unit) {
+    const pts = rows.filter((r) => r[key] != null);
+    if (pts.length < 2) return `<p class="ci-empty">${pts.length ? "Trend shows after your second check-in." : "No " + (key === "kg" ? "weight" : "waist") + " entries yet."}</p>`;
+    const W = 320, H = 130, L = 34, R = 8, T = 10, B = 22;
+    const vals = pts.map((r) => r[key]);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    const pad = Math.max(0.5, (hi - lo) * 0.15); lo -= pad; hi += pad;
+    const first = rows[0].week, span = Math.max(1, daysBetween(first, rows[rows.length - 1].week));
+    const x = (w) => L + (daysBetween(first, w) / span) * (W - L - R);
+    const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    let g = "";
+    for (let i = 0; i <= 2; i++) {
+      const v = lo + ((hi - lo) * i) / 2, yy = y(v).toFixed(1);
+      g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}"/><text x="${L - 6}" y="${(+yy + 4).toFixed(1)}" text-anchor="end">${fmt(v)}</text>`;
+    }
+    const lbl = (r, anchor) => `<text x="${x(r.week).toFixed(1)}" y="${H - 4}" text-anchor="${anchor}">${toDate(r.week).getUTCDate()} ${toDate(r.week).toLocaleString("en-AU", { month: "short", timeZone: "UTC" })}</text>`;
+    g += lbl(pts[0], "start") + lbl(pts[pts.length - 1], "end");
+    const path = pts.map((r, i) => (i ? "L" : "M") + x(r.week).toFixed(1) + " " + y(r[key]).toFixed(1)).join(" ");
+    const dots = pts.map((r, i) => `<circle class="pt${i === pts.length - 1 ? " last" : ""}" cx="${x(r.week).toFixed(1)}" cy="${y(r[key]).toFixed(1)}" r="${i === pts.length - 1 ? 4 : 3}"><title>${shortDate(r.date)}: ${fmt(r[key])} ${unit}</title></circle>`).join("");
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${key === "kg" ? "Weight" : "Waist"} trend, ${pts.length} weeks">${g}<path class="ln" d="${path}"/>${dots}</svg>`;
+  }
+
+  function renderCheckin(today) {
+    const c = cfg.checkin || {};
+    const day = DAY_KEYS.indexOf(c.day || "mon");
+    const weeksShown = c.weeks || 12;
+    const monday = mondayOf(today);
+    const cur = weights[monday];
+    const rows = Object.keys(weights).sort()
+      .filter((w) => w >= addDays(monday, -7 * (weeksShown - 1)) && w <= monday)
+      .map((w) => ({ week: w, ...weights[w] }));
+    const prev = Object.keys(weights).sort().filter((w) => w < monday).pop();
+    const last = prev ? weights[prev] : null;
+
+    let status;
+    if (cur) status = `Logged ${shortDate(cur.date)}`;
+    else if (dayIdx(today) === day) status = `<span class="overdue">Due today</span>`;
+    else if (dayIdx(today) > day) status = `<span class="overdue">Due ${DAY_NAMES[day]}</span>`;
+    else status = `Due ${DAY_NAMES[day]}`;
+
+    let h = `<div class="ci-head"><h2>Weight check-in</h2><div class="note">${status}</div></div>`;
+    if (!cur || ciEdit) {
+      const v = cur || {};
+      h += `<form class="ci-form" id="ciForm" autocomplete="off">
+        <label>Weight (kg)<input name="kg" inputmode="decimal" enterkeyhint="done" placeholder="${last ? fmt(last.kg) : "kg"}" value="${v.kg != null ? fmt(v.kg) : ""}" required></label>
+        <label>Waist (cm)<input name="waist" inputmode="decimal" enterkeyhint="done" placeholder="optional" value="${v.waist != null ? fmt(v.waist) : ""}"></label>
+        <button class="btn" type="submit">Save</button></form>`;
+    } else {
+      h += `<div class="ci-now">
+        <div class="stat"><b>${fmt(cur.kg)} ${delta(cur.kg, last && last.kg, "")}</b><span>kg${last ? " · vs last" : ""}</span></div>
+        <div class="stat"><b>${cur.waist != null ? fmt(cur.waist) : "–"} ${delta(cur.waist, last && last.waist, "")}</b><span>waist cm</span></div>
+        <button class="btn ghost" type="button" data-ci="edit">Edit</button></div>`;
+    }
+    const hasWaist = rows.some((r) => r.waist != null);
+    if (!hasWaist) ciMetric = "kg";
+    if (rows.length) {
+      if (hasWaist) h += `<div class="ci-tabs"><button type="button" data-ci="kg" class="${ciMetric === "kg" ? "on" : ""}">Weight</button><button type="button" data-ci="waist" class="${ciMetric === "waist" ? "on" : ""}">Waist</button></div>`;
+      else h += `<div class="ci-tabs"></div>`;
+      h += chartSvg(rows, ciMetric, ciMetric === "kg" ? "kg" : "cm");
+      const withKey = rows.filter((r) => r[ciMetric] != null);
+      if (withKey.length >= 2) {
+        const a = withKey[0], b = withKey[withKey.length - 1];
+        h += `<p class="ci-empty">${delta(b[ciMetric], a[ciMetric], ciMetric === "kg" ? " kg" : " cm") || "No change"} over ${Math.round(daysBetween(a.week, b.week) / 7)} weeks</p>`;
+      }
+    }
+    // keep anything typed but not yet saved when the rest of the page re-renders
+    const old = document.getElementById("ciForm");
+    const typed = old && { kg: old.kg.value, waist: old.waist.value };
+    $("checkin").innerHTML = h;
+    const nf = document.getElementById("ciForm");
+    if (typed && nf) { nf.kg.value = typed.kg; nf.waist.value = typed.waist; }
+  }
+
+  document.addEventListener("submit", (e) => {
+    if (e.target.id !== "ciForm") return;
+    e.preventDefault();
+    const f = e.target, today = todayStr();
+    const kg = num(f.kg.value), waist = num(f.waist.value);
+    if (kg == null) { f.kg.focus(); return; }
+    weights[mondayOf(today)] = { kg, ...(waist != null ? { waist } : {}), date: today };
+    saveWeights();
+    ciEdit = false;
+    if (document.activeElement) document.activeElement.blur();
+    render();
+    if (navigator.vibrate) navigator.vibrate(8);
+  });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ci]");
+    if (!b) return;
+    const a = b.dataset.ci;
+    if (a === "edit") { ciEdit = true; $("checkin").innerHTML = ""; } else ciMetric = a;
+    render();
+    if (a === "edit") { const i = document.querySelector("#ciForm input"); if (i) i.focus(); }
+  });
 
   // ---------- events ----------
   const findTask = (id) => itemsFor(selected).find((t) => t.id === id);
@@ -182,12 +300,12 @@
   document.addEventListener("keydown", (e) => {
     if ((e.key === "Enter" || e.key === " ") && e.target.matches(".task[data-id]")) { e.preventDefault(); e.target.click(); }
   });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && cfg) { selected = null; ticks = load(); render(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && cfg) { selected = null; ticks = load(); weights = loadWeights(); render(); } });
 
   // ---------- boot ----------
   fetch("tasks.json", { cache: "no-cache" })
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((data) => { cfg = data; ticks = load(); render(); })
+    .then((data) => { cfg = data; ticks = load(); weights = loadWeights(); render(); })
     .catch((err) => { $("list").innerHTML = `<div class="err">Couldn't load tasks.json (${esc(err.message)}).</div>`; });
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {

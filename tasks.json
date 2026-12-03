@@ -1,5 +1,6 @@
 {
   "timezone": "Australia/Brisbane",
+  "checkin": { "day": "mon", "weeks": 12 },
   "races": [
     { "name": "Mooloolaba Tri", "date": "2027-03-14", "goal": "< 2:45" },
     { "name": "Marathon", "date": "2027-07-04", "goal": "< 4:00" },
