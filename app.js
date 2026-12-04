@@ -4,10 +4,15 @@
   const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
   const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const STORE_KEY = "ticks.v1";
+  const LOG_KEY = "log.v1";
+  const FEELS = ["Easy", "Good", "Hard", "Rough"];
+  const PENCIL = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>';
   const CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
 
   let cfg = null;
   let selected = null; // YYYY-MM-DD shown in the list
+  let logWeek = null;  // Monday of the week shown in the training log
+  let editing = null;  // { date, id } open in the note sheet
 
   // ---------- dates (YYYY-MM-DD strings in the plan timezone) ----------
   const todayStr = () =>
@@ -22,7 +27,8 @@
     toDate(s).toLocaleString("en-AU", { month: "short", timeZone: "UTC" });
 
   // ---------- storage ----------
-  // ticks = { "YYYY-MM-DD": {id: "done"}, "w:<monday>": {id: count}, "once": {id: "YYYY-MM-DD done"} }
+  // ticks = { "YYYY-MM-DD": {id: "done" | sessions that day (weekly items)}, "w:<monday>": {id: count}, "once": {id: "YYYY-MM-DD done"} }
+  // logs  = { "YYYY-MM-DD": {id: {dist, dur, feel, note}} }  — optional training notes, kept separately
   function load() {
     try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; }
   }
@@ -34,6 +40,15 @@
     }
     try { localStorage.setItem(STORE_KEY, JSON.stringify(ticks)); } catch { /* private mode */ }
   }
+  function loadLogs() {
+    try { return JSON.parse(localStorage.getItem(LOG_KEY)) || {}; } catch { return {}; }
+  }
+  function saveLogs() {
+    const cutoff = addDays(todayStr(), -400);
+    for (const k of Object.keys(logs)) if (k < cutoff || !Object.keys(logs[k]).length) delete logs[k];
+    try { localStorage.setItem(LOG_KEY, JSON.stringify(logs)); } catch { /* private mode */ }
+  }
+  let logs = {};
   let ticks = {};
   const bucket = (k) => ticks[k] || (ticks[k] = {});
 
@@ -44,6 +59,8 @@
       || (ps.length && date < ps[0].start ? ps[0] : ps[ps.length - 1]);
   }
   const kindOf = (t) => (t.due ? "once" : t.weekly ? "weekly" : "day");
+  // Training items get a note button. Default: group "training"; "log": true/false overrides.
+  const isTraining = (t) => (t.log !== undefined ? !!t.log : t.group === "training") && kindOf(t) !== "once";
 
   // Everything visible on a date: day tasks for that weekday, weekly items, open milestones.
   function itemsFor(date) {
@@ -61,6 +78,8 @@
   }
 
   const weekCount = (date, t) => (ticks["w:" + mondayOf(date)] || {})[t.id] || 0;
+  // Sessions of a weekly item ticked on one day (older ticks only have the weekly count).
+  const daySessions = (date, t) => +((ticks[date] || {})[t.id]) || 0;
   function isDone(date, t) {
     const k = kindOf(t);
     if (k === "weekly") return weekCount(date, t) >= t.weekly;
@@ -74,7 +93,10 @@
       const b = bucket("w:" + mondayOf(date));
       const c = b[t.id] || 0;
       // tap an empty box to add one; tap a filled box to take one off
-      b[t.id] = box < c ? c - 1 : Math.min(c + 1, t.weekly);
+      const next = box < c ? c - 1 : Math.min(c + 1, t.weekly);
+      if (next > c) { const db = bucket(date); db[t.id] = daySessions(date, t) + 1; }
+      else if (next < c) takeSession(date, t);
+      if (next) b[t.id] = next; else delete b[t.id];
     } else if (k === "once") {
       const b = bucket("once");
       if (b[t.id]) delete b[t.id]; else b[t.id] = date;
@@ -87,6 +109,63 @@
     if (navigator.vibrate) navigator.vibrate(8);
   }
 
+  // Remove one session of a weekly item: from this day if it has one, else the latest day that week.
+  function takeSession(date, t) {
+    const mon = mondayOf(date);
+    const order = [date];
+    for (let i = 6; i >= 0; i--) { const d = addDays(mon, i); if (d !== date) order.push(d); }
+    for (const d of order) {
+      const n = daySessions(d, t);
+      if (n > 0) { if (n > 1) ticks[d][t.id] = n - 1; else delete ticks[d][t.id]; return; }
+    }
+  }
+
+  // ---------- training notes ----------
+  const logFor = (date, id) => (logs[date] || {})[id];
+  const logText = (l) => (l ? [l.dist, l.dur, l.feel, l.note].filter(Boolean).map(esc).join(" · ") : "");
+
+  function openLog(date, t) {
+    editing = { date, id: t.id };
+    const l = logFor(date, t.id) || {};
+    const f = $("logForm");
+    f.dist.value = l.dist || ""; f.dur.value = l.dur || ""; f.note.value = l.note || "";
+    setFeel(l.feel || "");
+    $("logTitle").textContent = t.title;
+    $("logDate").textContent = date === todayStr() ? "Today" : shortDate(date);
+    $("logClear").hidden = !logFor(date, t.id);
+    const dlg = $("logDlg");
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+  }
+  function closeLog() {
+    const dlg = $("logDlg");
+    if (dlg.close) dlg.close(); else dlg.removeAttribute("open");
+    editing = null;
+  }
+  function setFeel(v) {
+    $("logForm").dataset.feel = v;
+    for (const b of document.querySelectorAll(".chip")) b.setAttribute("aria-pressed", String(b.dataset.feel === v));
+  }
+  function findTaskOn(date, id) { return itemsFor(date).find((t) => t.id === id); }
+
+  // Save (entry) or clear (null) the note. Saving a note for a session that isn't ticked yet ticks it.
+  function writeLog(entry) {
+    if (!editing) return;
+    const { date, id } = editing;
+    const t = findTaskOn(date, id);
+    if (entry && Object.values(entry).some(Boolean)) {
+      (logs[date] || (logs[date] = {}))[id] = entry;
+      if (t) {
+        const k = kindOf(t);
+        if (k === "day" && !isDone(date, t)) bucket(date)[id] = "done";
+        if (k === "weekly" && !daySessions(date, t) && weekCount(date, t) < t.weekly) {
+          bucket(date)[id] = 1;
+          const wb = bucket("w:" + mondayOf(date)); wb[id] = (wb[id] || 0) + 1;
+        }
+      }
+    } else if (logs[date]) delete logs[date][id];
+    saveLogs(); save(); closeLog(); render();
+  }
+
   // ---------- stats ----------
   function dayTotals(date) {
     const items = itemsFor(date);
@@ -94,9 +173,9 @@
   }
   // Streak = consecutive days where every "streak" task scheduled that day is ticked.
   // An unfinished today never breaks it.
+  const kept = (d) => itemsFor(d).filter((t) => t.streak).every((t) => isDone(d, t));
   function streak() {
     const today = todayStr();
-    const kept = (d) => itemsFor(d).filter((t) => t.streak).every((t) => isDone(d, t));
     let n = kept(today) ? 1 : 0;
     for (let d = addDays(today, -1), i = 0; i < 1000 && kept(d) && d >= (phaseFor(d) || {}).start; d = addDays(d, -1), i++) n++;
     return n;
@@ -146,6 +225,10 @@
         const due = left < 0 ? `<span class="overdue">Overdue (${shortDate(t.due)})</span>` : left === 0 ? `<span class="overdue">Due today</span>` : `Due ${shortDate(t.due)}`;
         note = done ? note : [due, esc(note)].filter(Boolean).join(" · ");
       } else note = esc(note);
+      const lg = isTraining(t) ? logFor(selected, t.id) : null;
+      const logLine = lg ? `<div class="logline">${logText(lg)}</div>` : "";
+      const logBtn = isTraining(t)
+        ? `<button class="logbtn ${lg ? "has" : ""}" data-log="${esc(t.id)}" aria-label="${lg ? "Edit" : "Add"} note for ${esc(t.title)}">${PENCIL}</button>` : "";
 
       if (k === "weekly" && t.weekly > 1) {
         const c = weekCount(selected, t);
@@ -153,12 +236,12 @@
         for (let i = 0; i < t.weekly; i++)
           boxes += `<button class="box mini ${i < c ? "on" : ""}" data-id="${esc(t.id)}" data-box="${i}" aria-label="${esc(t.title)} ${i + 1}">${CHECK}</button>`;
         lh += `<div class="task multi ${done ? "done" : ""}">
-          <span class="txt"><div class="ttl">${esc(t.title)} <span class="cnt">${c}/${t.weekly} this week</span></div>${note ? `<div class="note">${note}</div>` : ""}</span>
-          <span class="boxes">${boxes}</span></div>`;
+          <span class="txt"><div class="ttl">${esc(t.title)} <span class="cnt">${c}/${t.weekly} this week</span></div>${note ? `<div class="note">${note}</div>` : ""}${logLine}</span>
+          ${logBtn}<span class="boxes">${boxes}</span></div>`;
       } else {
         lh += `<div class="task ${done ? "done" : ""}" role="button" tabindex="0" data-id="${esc(t.id)}" data-box="0" aria-pressed="${done}">
           <span class="box">${CHECK}</span>
-          <span class="txt"><div class="ttl">${esc(t.title)}</div>${note ? `<div class="note">${note}</div>` : ""}</span></div>`;
+          <span class="txt"><div class="ttl">${esc(t.title)}</div>${note ? `<div class="note">${note}</div>` : ""}${logLine}</span>${logBtn}</div>`;
       }
     }
     $("list").innerHTML = lh || '<div class="empty">Nothing scheduled.</div>';
@@ -169,11 +252,66 @@
       $("race").innerHTML = `<b>${esc(next.name)}</b> in ${d === 0 ? "— today" : Math.floor(d / 7) + "w " + (d % 7) + "d"}${next.goal ? " · goal " + esc(next.goal) : ""}${next.note ? " · " + esc(next.note) : ""}`;
     } else $("race").textContent = "";
     $("rules").innerHTML = (cfg.rules || []).map((r) => `<li>${esc(r)}</li>`).join("");
+    renderLog(today);
+  }
+
+  // Weekly training log: completed sessions per day with their notes, sessions done/planned, streak.
+  function renderLog(today) {
+    const thisMon = mondayOf(today);
+    if (!logWeek || logWeek > thisMon) logWeek = thisMon;
+    const sess = (d, t, n) => {
+      const l = logFor(d, t.id);
+      return `<button class="lsess" data-ldate="${d}" data-lid="${esc(t.id)}"><span class="lt">${esc(t.title)}${n > 1 ? ` ×${n}` : ""}</span>${l ? `<span class="ln">${logText(l)}</span>` : ""}</button>`;
+    };
+    let planned = 0, done = 0, rows = "";
+    const weeklyItems = itemsFor(logWeek).filter((t) => isTraining(t) && kindOf(t) === "weekly");
+    const placed = {};
+    for (const t of weeklyItems) { planned += t.weekly; done += Math.min(weekCount(logWeek, t), t.weekly); placed[t.id] = 0; }
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(logWeek, i);
+      let items = "";
+      const dayTasks = itemsFor(d).filter((t) => isTraining(t) && kindOf(t) === "day");
+      if (d > today) {
+        const plan = dayTasks.map((t) => `<span class="plan">${esc(t.title)}</span>`).join("");
+        rows += `<div class="lday future"><div class="ldn">${DAY_NAMES[i]} ${toDate(d).getUTCDate()}</div><div class="lsl">${plan || '<span class="none">—</span>'}</div></div>`;
+      }
+      if (d <= today) {
+        for (const t of dayTasks) if (isDone(d, t)) { done++; items += sess(d, t, 1); }
+        for (const t of weeklyItems) { const n = daySessions(d, t); if (n) { placed[t.id] += n; items += sess(d, t, n); } }
+      }
+      planned += dayTasks.length;
+      if (d > today) continue;
+      const streakDay = itemsFor(d).some((t) => t.streak) && kept(d);
+      rows += `<div class="lday ${d === today ? "today" : ""}"><div class="ldn">${DAY_NAMES[i]} ${toDate(d).getUTCDate()}${streakDay ? '<span class="kept" title="Streak kept">●</span>' : ""}</div>
+        <div class="lsl">${items || '<span class="none">—</span>'}</div></div>`;
+    }
+    // ticks from before per-day tracking: counted for the week, day unknown
+    let loose = "";
+    for (const t of weeklyItems) {
+      const n = Math.min(weekCount(logWeek, t), t.weekly) - placed[t.id];
+      if (n > 0) loose += `<span class="lsess static"><span class="lt">${esc(t.title)}${n > 1 ? ` ×${n}` : ""}</span></span>`;
+    }
+    if (loose) rows += `<div class="lday"><div class="ldn">Any day</div><div class="lsl">${loose}</div></div>`;
+
+    $("logRange").textContent = logWeek === thisMon ? "This week" : "Week of " + shortDate(logWeek).slice(4);
+    $("logNext").disabled = logWeek >= thisMon;
+    $("logStats").innerHTML = `<b>${done}/${planned}</b> sessions · <b>${streak()}</b> day streak`;
+    $("logDays").innerHTML = rows;
   }
 
   // ---------- events ----------
   const findTask = (id) => itemsFor(selected).find((t) => t.id === id);
   document.addEventListener("click", (e) => {
+    const lb = e.target.closest("[data-log]");
+    if (lb) { const t = findTask(lb.dataset.log); if (t) openLog(selected, t); return; }
+    const ls = e.target.closest("[data-lid]");
+    if (ls) { const t = findTaskOn(ls.dataset.ldate, ls.dataset.lid); if (t) openLog(ls.dataset.ldate, t); return; }
+    const chip = e.target.closest(".chip");
+    if (chip) { setFeel($("logForm").dataset.feel === chip.dataset.feel ? "" : chip.dataset.feel); return; }
+    if (e.target.closest("#logClear")) { writeLog(null); return; }
+    if (e.target.closest("#logCancel")) { closeLog(); return; }
+    if (e.target.closest("#logPrev")) { logWeek = addDays(logWeek, -7); render(); return; }
+    if (e.target.closest("#logNext")) { logWeek = addDays(logWeek, 7); render(); return; }
     const el = e.target.closest("[data-id]");
     if (el) { const t = findTask(el.dataset.id); if (t) toggle(selected, t, +el.dataset.box || 0); return; }
     const day = e.target.closest(".day");
@@ -182,12 +320,21 @@
   document.addEventListener("keydown", (e) => {
     if ((e.key === "Enter" || e.key === " ") && e.target.matches(".task[data-id]")) { e.preventDefault(); e.target.click(); }
   });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && cfg) { selected = null; ticks = load(); render(); } });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && cfg && !editing) { selected = null; logWeek = null; ticks = load(); logs = loadLogs(); render(); }
+  });
+  $("logForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = e.target, v = (n) => f[n].value.trim().slice(0, 200);
+    writeLog({ dist: v("dist"), dur: v("dur"), feel: f.dataset.feel || "", note: v("note") });
+  });
+  $("logDlg").addEventListener("close", () => { editing = null; });
+  $("logChips").innerHTML = FEELS.map((f) => `<button type="button" class="chip" data-feel="${f}" aria-pressed="false">${f}</button>`).join("");
 
   // ---------- boot ----------
   fetch("tasks.json", { cache: "no-cache" })
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((data) => { cfg = data; ticks = load(); render(); })
+    .then((data) => { cfg = data; ticks = load(); logs = loadLogs(); render(); })
     .catch((err) => { $("list").innerHTML = `<div class="err">Couldn't load tasks.json (${esc(err.message)}).</div>`; });
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
