@@ -1,5 +1,5 @@
 // Offline cache. tasks.json is network-first so phase edits show up on next open.
-const CACHE = "ticks-v3";
+const CACHE = "ticks-v4";
 const ASSETS = ["./", "index.html", "app.js", "tasks.json", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
