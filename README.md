@@ -7,6 +7,7 @@ Tick-off widget for Sam's weekly training and study. Untimed, minimal, works off
 | `index.html` + `app.js` | The app. Today's tasks as tick boxes, week strip, weekly counts, streak, training log, next race, rules. |
 | `tasks.json` | All plan data: phases, task templates, races, rules. Edit this, not the code. |
 | `sw.js`, `manifest.webmanifest`, icons | Offline + "Add to Home Screen" support. |
+| `worker/garmin-sync.js` | Optional free Cloudflare Worker that reads your Garmin activities so the app can tick sessions off automatically. |
 | `scriptable/TrainingTicks.js` | Optional iOS home-screen widget (Scriptable app). Shows today's fixed sessions; tap opens the app. |
 
 ## How it behaves
@@ -25,7 +26,11 @@ Tick-off widget for Sam's weekly training and study. Untimed, minimal, works off
   what's planned (dashed). ‹ › flips to earlier weeks; tap a session to edit its note.
   Swim/run ticks made before this update count for the week but show under "Any day".
 - Which items get notes: anything in `"group": "training"`. Add `"log": true` to any other task (or `"log": false` to turn it off).
-- Ticks and notes are stored on the phone (`localStorage`). Nothing is sent anywhere. No reminders or alarms.
+- **Garmin auto-tick** (optional, see below): new Garmin activities tick off the matching session and fill in its
+  note with distance, time and average HR. A note you already wrote is never overwritten, and each activity is
+  only applied once, so unticking something by hand sticks.
+- Ticks and notes are stored on the phone (`localStorage`). The only thing sent anywhere is the Garmin sync
+  request to your own helper, if you set it up. No reminders or alarms.
 
 ## Install on iPhone
 1. Host the folder. Easiest: GitHub repo → **Settings → Pages** → Deploy from branch → `main` / root.
@@ -38,6 +43,37 @@ Tick-off widget for Sam's weekly training and study. Untimed, minimal, works off
 3. Long-press home screen → add a **Scriptable** widget (small or medium) → Edit widget → Script: TrainingTicks.
 
 iOS widgets can't tick items or read the app's storage, so the widget is a glance-and-tap launcher.
+
+## Garmin auto-tick (free, one-time setup, ~10 min)
+Uses Garmin's free **Personal API** (opened to all Garmin Connect users in Oct 2026). Strava's API now needs a
+paid Strava subscription, so this goes straight to Garmin instead. The Garmin key lives in a small free Cloudflare
+Worker, never in the app (the app's code is public once hosted).
+
+1. **Garmin key**: on a computer, open [Garmin Connect → Settings → Personal API](https://connect.garmin.com/app/settings/personalApiToken)
+   → **Create**, accept the terms, pick the longest expiry (1 year) and copy the key. It's shown once.
+   Garmin emails you before it expires; then make a new one and replace it in step 3.
+2. **Helper**: sign up free at [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create**
+   → **Create Worker** → name it `garmin-sync` → **Deploy** → **Edit code**, delete what's there, paste all of
+   `worker/garmin-sync.js` → **Deploy**.
+3. **Settings**: that Worker → **Settings → Variables and Secrets** → add:
+   - `GARMIN_API_KEY` (type **Secret**): the key from step 1
+   - `APP_PASSCODE` (type **Secret**): any long phrase you make up
+   - `ALLOWED_ORIGINS` (type **Text**): the site's address, e.g. `https://smerbel-ui.github.io` (no path)
+4. **App**: open the app → Training log → **Garmin: Connect** → paste the Worker's link
+   (`https://garmin-sync.<you>.workers.dev`) and the passcode → **Save**. It syncs straight away, then every time
+   you open the app (at most every 15 min). Tap **Sync** to force it.
+
+How activities match (edit `sync.match` in `tasks.json` to change it):
+| Garmin activity | Ticks the first one still open that day |
+|---|---|
+| Any swim | Swim (weekly) |
+| Any ride / indoor bike / spin | Long ride (Sat), else Spin class (Sun) |
+| Any run (road, trail, treadmill) | Long run (Sun), else Run (weekly) |
+| Strength training | Lift (Tue/Wed/Fri) |
+
+The first sync looks back to Monday of last week. Other activity types (yoga, walks) are ignored.
+If something looks off, open `https://garmin-sync.<you>.workers.dev/raw` with the passcode header to see what
+Garmin sends, or just tick/untick by hand as before.
 
 ## Changing the plan (no code changes)
 In `tasks.json`:

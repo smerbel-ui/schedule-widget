@@ -166,6 +166,120 @@
     saveLogs(); save(); closeLog(); render();
   }
 
+  // ---------- Garmin sync ----------
+  // sync = { url, pass, from: first date synced, last: ms of last good sync, msg, err,
+  //          applied: { activityId: { d: date, id: task id or "" } } }
+  // Each Garmin activity is applied once, so unticking a session by hand sticks.
+  const SYNC_KEY = "sync.v1";
+  const SYNC_EVERY = 15 * 60 * 1000;
+  let sync = {};
+  let syncing = false;
+  function loadSync() {
+    try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch { return {}; }
+  }
+  function saveSync() {
+    const cutoff = addDays(todayStr(), -60);
+    for (const [k, v] of Object.entries(sync.applied || {})) if (v.d < cutoff) delete sync.applied[k];
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch { /* private mode */ }
+  }
+  const connected = () => !!(sync.url && sync.pass);
+
+  // Garmin activity type → swim / ride / run / strength (null = not a planned session type).
+  function sportOf(type) {
+    const t = String(type || "").toLowerCase();
+    if (/swim/.test(t)) return "swim";
+    if (/cycl|bik|ride|spin/.test(t)) return "ride";
+    if (/run/.test(t)) return "run";
+    if (/strength|weight/.test(t)) return "strength";
+    return null;
+  }
+  const DEFAULT_MATCH = { swim: ["swim"], ride: ["long-ride", "spin"], run: ["long-run", "run"], strength: ["lift"] };
+
+  // Tick the first open matching session on that day. Returns the task ticked, or null.
+  function applyActivity(a) {
+    const sport = sportOf(a.type);
+    const ids = sport ? ((cfg.sync && cfg.sync.match) || DEFAULT_MATCH)[sport] || [] : [];
+    const items = itemsFor(a.date);
+    for (const id of ids) {
+      const t = items.find((x) => x.id === id);
+      if (!t) continue;
+      const k = kindOf(t);
+      if (k === "day" && !isDone(a.date, t)) bucket(a.date)[id] = "done";
+      else if (k === "weekly" && weekCount(a.date, t) < t.weekly) {
+        bucket(a.date)[id] = daySessions(a.date, t) + 1;
+        const wb = bucket("w:" + mondayOf(a.date)); wb[id] = (wb[id] || 0) + 1;
+      } else continue;
+      if (!logFor(a.date, id)) (logs[a.date] || (logs[a.date] = {}))[id] = activityLog(a, sport);
+      return t;
+    }
+    return null;
+  }
+  function activityLog(a, sport) {
+    const m = a.meters || 0, s = a.seconds || 0;
+    const dist = sport === "strength" || m < 50 ? "" : sport === "swim" ? Math.round(m) + " m" : (m / 1000).toFixed(1).replace(/\.0$/, "") + " km";
+    const h = Math.floor(s / 3600), mins = Math.round((s % 3600) / 60);
+    const dur = !s ? "" : h ? `${h} h ${String(mins).padStart(2, "0")} min` : `${Math.max(1, mins)} min`;
+    return { dist, dur, feel: "", note: a.hr ? `Avg HR ${a.hr}` : "", src: "garmin" };
+  }
+
+  async function runSync(manual) {
+    if (!connected() || syncing) return;
+    if (!manual && sync.last && Date.now() - sync.last < SYNC_EVERY) return;
+    syncing = true; renderSync();
+    const today = todayStr();
+    if (!sync.from) sync.from = addDays(mondayOf(today), -7); // first connect: this week and last week only
+    sync.applied = sync.applied || {};
+    const recent = addDays(today, -4);
+    const since = sync.last && recent > sync.from ? recent : sync.from;
+    try {
+      const res = await fetch(sync.url.replace(/\/+$/, "") + "/activities?since=" + since, { headers: { Authorization: "Bearer " + sync.pass }, cache: "no-store" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Helper error " + res.status);
+      ticks = load(); logs = loadLogs(); // pick up anything ticked since this tab loaded
+      const done = [];
+      const list = (body.activities || []).filter((a) => a.id && a.date >= sync.from && a.date <= today && !sync.applied[a.id]);
+      list.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
+      for (const a of list) {
+        const t = applyActivity(a);
+        sync.applied[a.id] = { d: a.date, id: t ? t.id : "" };
+        if (t) done.push(t.title.split(",")[0]);
+      }
+      sync.last = Date.now(); sync.err = "";
+      if (done.length) { sync.msg = "Ticked " + done.join(", "); sync.msgAt = Date.now(); }
+      save(); saveLogs();
+    } catch (err) {
+      sync.err = err.message === "Failed to fetch" ? "Couldn't reach the helper" : err.message;
+    }
+    syncing = false;
+    saveSync();
+    render();
+  }
+
+  function agoText(ms) {
+    const m = Math.round((Date.now() - ms) / 60000);
+    return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago";
+  }
+  function renderSync() {
+    const el = $("sync");
+    if (!el) return;
+    if (!connected()) { el.innerHTML = `<span class="sm">Auto-tick from Garmin</span><button class="sbtn" id="syncSetup">Connect</button>`; return; }
+    const status = syncing ? "Syncing…" : sync.err ? `<span class="serr">${esc(sync.err)}</span>`
+      : [sync.last ? "Synced " + agoText(sync.last) : "Not synced yet", sync.msg && Date.now() - (sync.msgAt || 0) < 12 * 3600000 && esc(sync.msg)].filter(Boolean).join(" · ");
+    el.innerHTML = `<button class="sname" id="syncSetup" aria-label="Garmin settings">Garmin</button><span class="sm">${status}</span>
+      <button class="sbtn" id="syncNow" ${syncing ? "disabled" : ""}>Sync</button>`;
+  }
+  function openSync() {
+    const f = $("syncForm");
+    f.url.value = sync.url || ""; f.pass.value = sync.pass || "";
+    $("syncOff").hidden = !connected();
+    const dlg = $("syncDlg");
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+  }
+  function closeSync() {
+    const dlg = $("syncDlg");
+    if (dlg.close) dlg.close(); else dlg.removeAttribute("open");
+  }
+
   // ---------- stats ----------
   function dayTotals(date) {
     const items = itemsFor(date);
@@ -297,6 +411,7 @@
     $("logNext").disabled = logWeek >= thisMon;
     $("logStats").innerHTML = `<b>${done}/${planned}</b> sessions · <b>${streak()}</b> day streak`;
     $("logDays").innerHTML = rows;
+    renderSync();
   }
 
   // ---------- events ----------
@@ -310,6 +425,10 @@
     if (chip) { setFeel($("logForm").dataset.feel === chip.dataset.feel ? "" : chip.dataset.feel); return; }
     if (e.target.closest("#logClear")) { writeLog(null); return; }
     if (e.target.closest("#logCancel")) { closeLog(); return; }
+    if (e.target.closest("#syncSetup")) { openSync(); return; }
+    if (e.target.closest("#syncNow")) { runSync(true); return; }
+    if (e.target.closest("#syncCancel")) { closeSync(); return; }
+    if (e.target.closest("#syncOff")) { sync = {}; saveSync(); closeSync(); render(); return; }
     if (e.target.closest("#logPrev")) { logWeek = addDays(logWeek, -7); render(); return; }
     if (e.target.closest("#logNext")) { logWeek = addDays(logWeek, 7); render(); return; }
     const el = e.target.closest("[data-id]");
@@ -321,7 +440,15 @@
     if ((e.key === "Enter" || e.key === " ") && e.target.matches(".task[data-id]")) { e.preventDefault(); e.target.click(); }
   });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && cfg && !editing) { selected = null; logWeek = null; ticks = load(); logs = loadLogs(); render(); }
+    if (!document.hidden && cfg && !editing) { selected = null; logWeek = null; ticks = load(); logs = loadLogs(); sync = loadSync(); render(); runSync(false); }
+  });
+  $("syncForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = e.target, url = f.url.value.trim(), pass = f.pass.value.trim();
+    if (!/^https:\/\/\S+$/.test(url)) { f.url.focus(); return; }
+    if (url !== sync.url) sync = { applied: sync.applied }; // new helper: keep what was already applied
+    sync.url = url; sync.pass = pass; sync.err = ""; sync.last = 0;
+    saveSync(); closeSync(); runSync(true);
   });
   $("logForm").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -334,7 +461,7 @@
   // ---------- boot ----------
   fetch("tasks.json", { cache: "no-cache" })
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((data) => { cfg = data; ticks = load(); logs = loadLogs(); render(); })
+    .then((data) => { cfg = data; ticks = load(); logs = loadLogs(); sync = loadSync(); render(); runSync(false); })
     .catch((err) => { $("list").innerHTML = `<div class="err">Couldn't load tasks.json (${esc(err.message)}).</div>`; });
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {

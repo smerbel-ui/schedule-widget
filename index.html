@@ -129,6 +129,15 @@
   .none, .plan { font-size: 14px; color: var(--muted); padding: 5px 0; }
   .lday.future .plan { padding: 5px 9px; border: 1px dashed var(--line); border-radius: 8px; }
 
+  /* Garmin sync line */
+  .sync { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+  .sync .sm { flex: 1; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+  .sync .serr { color: #d9534f; }
+  .sname { font: 600 13px/1 inherit; color: var(--text); background: none; border: 0; padding: 4px 0; cursor: pointer; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+  .sbtn { flex: none; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--text); font: 600 13px/1 inherit; cursor: pointer; }
+  .sbtn:disabled { opacity: .45; cursor: default; }
+  .hint { font-size: 14px; color: var(--muted); margin: 0 0 12px; }
+
   /* note sheet */
   dialog {
     border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 520px;
@@ -181,6 +190,7 @@
     <button class="nav" id="logNext" aria-label="Next week">›</button>
   </div>
   <div class="logstats" id="logStats"></div>
+  <div class="sync" id="sync"></div>
   <div id="logDays"></div>
 </section>
 
@@ -201,6 +211,21 @@
     <div class="dlgb">
       <button type="button" class="danger" id="logClear">Clear</button>
       <button type="button" id="logCancel">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="syncDlg" aria-labelledby="syncTitle">
+  <form id="syncForm" autocomplete="off">
+    <div class="dlgh"><b id="syncTitle">Garmin auto-tick</b><span>One-time setup</span></div>
+    <p class="hint">New Garmin activities tick off the matching session (swim, ride, run, lift) and fill in its
+      distance, time and average HR. Paste the helper link and passcode from the setup steps in the README.</p>
+    <label>Helper link<input name="url" type="url" inputmode="url" placeholder="https://garmin-sync.yourname.workers.dev" required></label>
+    <label>Passcode<input name="pass" type="password" required></label>
+    <div class="dlgb">
+      <button type="button" class="danger" id="syncOff">Disconnect</button>
+      <button type="button" id="syncCancel">Cancel</button>
       <button type="submit" class="primary">Save</button>
     </div>
   </form>
